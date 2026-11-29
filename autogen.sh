@@ -3,10 +3,10 @@
 # Licensed under ASL 2.0 (as of email conversation with original
 # author Michael Biebl on 2016-12-04).
 
-srcdir=$(dirname $0)
+srcdir=$(dirname "$0")
 test -z "$srcdir" && srcdir=.
 
-test -f $srcdir/configure.ac || {
+test -f "$srcdir/configure.ac" || {
     echo "**Error**: Directory "\`$srcdir\'" does not look like the"
     echo " top-level package directory"
     exit 1
@@ -19,13 +19,13 @@ if test -z "$*"; then
   echo
 fi
 
-(cd $srcdir && autoreconf --verbose --force --install) || exit 1
+(cd "$srcdir" && autoreconf --verbose --force --install) || exit 1
 
 conf_flags="--cache-file=config.cache"
 
-if test x$NOCONFIGURE = x; then
+if test "x$NOCONFIGURE" = x; then
   echo Running $srcdir/configure $conf_flags "$@" ...
-  $srcdir/configure $conf_flags "$@" \
+  "$srcdir/configure" $conf_flags "$@" \
   && echo Now type \`make\' to compile. || exit 1
 else
   echo Skipping configure process.
