@@ -35,6 +35,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 
 #include "libestr.h"
 
@@ -94,7 +95,7 @@ es_extendBuf(es_str_t **ps, es_size_t minNeeded)
 	}
 
 	if((s = realloc(s, newAlloc)) == NULL) {
-		r = errno;
+		r = ENOMEM;
 		goto done;
 	}
 	s->lenBuf = newSize;
@@ -216,16 +217,11 @@ es_newStrFromSubStr(es_str_t *str, es_size_t start, es_size_t len)
 {
 	es_str_t *s;
 	
-	if(start+len < start) {
-		s = NULL;
-		goto done;
-	}
-	if((s = es_newStr(len)) == NULL) goto done;
-
 	if(start > es_strlen(str))
-		goto done;
-	else if(start + len > es_strlen(str))
+		return es_newStr(0);
+	if(len > es_strlen(str) - start)
 		len = es_strlen(str) - start;
+	if((s = es_newStr(len)) == NULL) goto done;
 
 	memcpy(es_getBufAddr(s), es_getBufAddr(str)+start, len);
 	s->lenStr = len;
@@ -359,14 +355,14 @@ es_strncasecmp(es_str_t *s1, es_str_t *s2, es_size_t len)
 	r = 0;	/* assume: strings equal, will be reset if not */
 	for(i = 0 ; i < len ; ++i) {
 		if(i >= s1->lenStr) {
-			if(i >= s1->lenStr) {
+			if(i >= s2->lenStr) {
 				break; /* we are done, match ready */
 			} else {
 				r = -1; /* first string smaller --> less */
 				break;
 			}
 		} else {
-			if(i >= s1->lenStr) {
+			if(i >= s2->lenStr) {
 				r = 1; /* first string smaller --> greater */
 				break;
 			} else {
@@ -474,6 +470,9 @@ es_addBuf(es_str_t **ps1, const char *buf, es_size_t lenBuf)
 	int r;
 	es_size_t newlen;
 	es_str_t *s1 = *ps1;
+	uintptr_t source, base;
+	es_size_t offset = 0;
+	int internal;
 
 	ASSERT_STR(s1);
 	if(lenBuf == 0) {
@@ -486,14 +485,28 @@ es_addBuf(es_str_t **ps1, const char *buf, es_size_t lenBuf)
 		r = ENOMEM;
 		goto done;
 	}
+	/* Preserve a source inside our own buffer across realloc. Comparing
+	 * unrelated pointers directly would itself be undefined in C. */
+	source = (uintptr_t)buf;
+	base = (uintptr_t)es_getBufAddr(s1);
+	internal = source >= base && source - base < s1->lenBuf;
+	if(internal) {
+		offset = (es_size_t)(source - base);
+		if(lenBuf > s1->lenBuf - offset) {
+			r = EINVAL;
+			goto done;
+		}
+	}
 	if(s1->lenBuf < newlen) {
 		/* we need to extend */
 		if((r = es_extendBuf(ps1, newlen - s1->lenBuf)) != 0) goto done;
 		s1 = *ps1;
 	}
+	if(internal)
+		buf = (const char*)es_getBufAddr(s1) + offset;
 	
 	/* do the actual copy, we now *have* the space required */
-	memcpy(es_getBufAddr(s1)+s1->lenStr, buf, lenBuf);
+	memmove(es_getBufAddr(s1)+s1->lenStr, buf, lenBuf);
 	s1->lenStr = newlen;
 	r = 0; /* all well */
 
@@ -507,7 +520,7 @@ es_str2cstr(es_str_t *s, const char *nulEsc)
 {
 	char *cstr;
 	size_t lenEsc;
-	int nbrNUL;
+	size_t nbrNUL;
 	es_size_t i;
 	size_t iDst;
 	unsigned char *c;
@@ -522,7 +535,7 @@ es_str2cstr(es_str_t *s, const char *nulEsc)
 
 	if(nbrNUL == 0) {
 		/* no special handling needed */
-		if((cstr = malloc(s->lenStr + 1)) == NULL) goto done;
+		if((cstr = malloc((size_t)s->lenStr + 1)) == NULL) goto done;
 		if(s->lenStr > 0)
 			memcpy(cstr, c, s->lenStr);
 		cstr[s->lenStr] = '\0';
@@ -599,7 +612,7 @@ es_str2num_dec(es_str_t *s, unsigned i, int bNegative, int *bSuccess)
 		++i;
 	}
 	if(bSuccess != NULL && *bSuccess != 0)
-		*bSuccess = (i == s->lenStr) ? 1 : 0;
+		*bSuccess = (i == s->lenStr && i > (unsigned)bNegative) ? 1 : 0;
 	return num;
 }
 static inline long long
@@ -716,10 +729,12 @@ static inline void
 doUnescape(unsigned char *c, es_size_t lenStr, es_size_t *iSrc, es_size_t iDst)
 {
 	if(c[*iSrc] == '\\') {
-		if(++(*iSrc) == lenStr) {
+		if(lenStr - *iSrc == 1) {
 			/* error, incomplete escape, treat as single char */
 			c[iDst] = '\\';
+			return;
 		}
+		++(*iSrc);
 		/* regular case, unescape */
 		switch(c[*iSrc]) {
 		case '0':
@@ -756,12 +771,7 @@ doUnescape(unsigned char *c, es_size_t lenStr, es_size_t *iSrc, es_size_t iDst)
 			c[iDst] = '\\';
 			break;
 		case 'x':
-			if((*iSrc)+1 == lenStr) {
-				/* just end run, leave as is */
-				*iSrc += 1;
-				goto done;
-			}
-			if(    (*iSrc)+2 >= lenStr
+			if(    lenStr - *iSrc < 3
 			   || !isxdigit(c[(*iSrc)+1])
 			   || !isxdigit(c[(*iSrc)+2])) {
 				/* error, incomplete escape, use as is */

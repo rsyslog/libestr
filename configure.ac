@@ -40,7 +40,7 @@ AC_PROG_LIBTOOL
 # enable/disable the testbench (e.g. because some important parts
 # are missing)
 AC_ARG_ENABLE(testbench,
-        [AS_HELP_STRING([--enable-testbench],[file input module enabled @<:@default=yes@:>@])],
+        [AS_HELP_STRING([--enable-testbench],[build and run regression tests @<:@default=yes@:>@])],
         [case "${enableval}" in
          yes) enable_testbench="yes" ;;
           no) enable_testbench="no" ;;
@@ -74,6 +74,7 @@ AC_CONFIG_FILES([Makefile \
 		libestr.pc \
 		include/Makefile \
 		src/Makefile \
+		tests/Makefile \
 		])
 AC_OUTPUT
 AC_CONFIG_MACRO_DIR([m4])
