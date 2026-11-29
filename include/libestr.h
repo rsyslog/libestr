@@ -311,6 +311,8 @@ int es_addChar(es_str_t **ps, const unsigned char c);
 /**
  * Append a memory buffer to a string.
  * This is the method that almost all other append methods actually use.
+ * The source may be a range within the destination's buffer, including
+ * the complete string. Its address is preserved internally across growth.
  *
  * @param[in/out] ps1 updateable pointer to to-be-appended-to string
  * @param[in] buf buffer to append
@@ -412,9 +414,9 @@ long long es_str2num(es_str_t *s, int *bSuccess);
  * - \\" double quotation mark
  * - \\? question mark
  * - \\\\ backslash character
- * - \\ooo ASCII Character in octal notation (o being octal digit)
  * - \\xhh ASCC character in hexadecimal notation
- * - \\xhhhh Unicode characer in headecimal notation
+ * Hexadecimal escapes consume exactly two digits. Octal and Unicode
+ * escapes are not supported. Incomplete escapes are preserved unchanged.
  * All other escape sequences are undefined. Currently, this is
  * interpreted as the escape character itself, but this is not
  * guaranteed. Most importantly, a special meaning may be assigned
