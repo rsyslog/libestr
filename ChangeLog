@@ -1,5 +1,11 @@
 ----------------------------------------------------------------------
 Version 0.1.12 20??-??-??
+- license change: libestr is now licensed under the Apache License,
+  Version 2.0 (previously LGPL v2.1 or later). The few lines contributed
+  by others were either rewritten (es_newStrFromNumber(), the backslash
+  escape handling in es_unescapeStr()) or are trivial. Earlier releases
+  keep the license they were published under.
+  The source tree is now REUSE compliant (see REUSE.toml).
 ----------------------------------------------------------------------
 Version 0.1.11 2018-10-30
 - portability: remove issues associated with AC_FUNC_MALLOC

@@ -1,5 +1,6 @@
 #!/bin/sh
 # Run this to generate all the initial makefiles, etc.
+# SPDX-License-Identifier: Apache-2.0
 # Licensed under ASL 2.0 (as of email conversation with original
 # author Michael Biebl on 2016-12-04).
 

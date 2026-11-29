@@ -12,21 +12,19 @@
  *
  * This file is part of libestr.
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * SPDX-License-Identifier: Apache-2.0
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+ *       http://www.apache.org/licenses/LICENSE-2.0
  *
- * A copy of the LGPL v2.1 can be found in the file "COPYING" in this distribution.
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 #include "config.h"
 #include <stdlib.h>
@@ -172,42 +170,24 @@ done:
 es_str_t*
 es_newStrFromNumber(long long num)
 {
-	char numbuf[20];	/* 2^64 has 20 digits ;) */
-	int i,j;
-	char minus = '\0';
+	/* Digits are written from the end of the buffer towards its start.
+	 * The magnitude is computed in unsigned arithmetic, so LLONG_MIN
+	 * needs no special case. 64 bits give at most 19 digits plus sign.
+	 */
+	char out[24];
+	es_size_t pos = sizeof(out);
+	unsigned long long mag;
 	es_str_t *s;
-	long long upperBorder = -9223372036854775807LL;
-	--upperBorder; /* handle number in C90 and newer modes */
-	
-	/* handle border case */
-	if(num == upperBorder) {
-		s = es_newStrFromCStr("-9223372036854775808", 20);
-		goto done;
-	}
 
-	if (num < 0) {
-	    minus = '-';
-	    num = -num;
-	}
-	
-	/* generate string (reversed) */
-	for(i = 0 ; num != 0 ; ++i) {
-		numbuf[i] = num % 10 + '0';
-		num /= 10;
-	}
-	if(i == 0)
-		numbuf [i++] = '0';
-	if (minus != '\0')
-		numbuf[i++] = minus;
+	mag = (num < 0) ? 0ULL - (unsigned long long)num : (unsigned long long)num;
+	do {
+		out[--pos] = (char)('0' + (int)(mag % 10));
+		mag /= 10;
+	} while(mag != 0);
+	if(num < 0)
+		out[--pos] = '-';
 
-	/* now create the actual string */
-	if((s = es_newStr(i)) == NULL) goto done;
-	s->lenStr = i;
-	for(j = 0 ; --i >= 0 ; ++j) {
-		es_getBufAddr(s)[j] = numbuf[i];
-	}
-
-done:
+	s = es_newStrFromCStr(out + pos, (es_size_t)sizeof(out) - pos);
 	return s;
 }
 
@@ -722,81 +702,53 @@ static inline int hexDigitVal(char c)
 	return r;
 }
 
-/* Handle the actual unescaping.
- * a helper to es_unescapeStr(), to help make the function easier to read.
+/* Translate the letter after a backslash for the single-character
+ * escapes. Returns 1 and stores the byte in *out if the letter is one
+ * of them, 0 otherwise. Hex escapes are not handled here.
+ */
+static int
+singleCharEscape(const unsigned char letter, unsigned char *const out)
+{
+	static const char letters[] = "0abfnrt'\"?\\";
+	static const unsigned char bytes[] =
+		{ '\0', '\a', '\b', '\f', '\n', '\r', '\t', '\'', '"', '?', '\\' };
+	const char *hit;
+
+	if(letter == '\0')
+		return 0;
+	hit = strchr(letters, letter);
+	if(hit == NULL)
+		return 0;
+	*out = bytes[hit - letters];
+	return 1;
+}
+
+/* Unescape the character at c[*iSrc] into c[iDst] (iDst <= *iSrc).
+ * On return, *iSrc points to the last source byte consumed.
+ * A backslash that does not start a valid escape (end of string,
+ * unknown letter, short or malformed \x) is copied as a literal
+ * backslash; the bytes after it are then processed as normal text.
+ * This keeps es_unescapeStr() compatible with existing callers.
  */
 static inline void
 doUnescape(unsigned char *c, es_size_t lenStr, es_size_t *iSrc, es_size_t iDst)
 {
-	if(c[*iSrc] == '\\') {
-		if(lenStr - *iSrc == 1) {
-			/* error, incomplete escape, treat as single char */
-			c[iDst] = '\\';
-			return;
-		}
-		++(*iSrc);
-		/* regular case, unescape */
-		switch(c[*iSrc]) {
-		case '0':
-			c[iDst] = '\0';
-			break;
-		case 'a':
-			c[iDst] = '\007';
-			break;
-		case 'b':
-			c[iDst] = '\b';
-			break;
-		case 'f':
-			c[iDst] = '\014';
-			break;
-		case 'n':
-			c[iDst] = '\n';
-			break;
-		case 'r':
-			c[iDst] = '\r';
-			break;
-		case 't':
-			c[iDst] = '\t';
-			break;
-		case '\'':
-			c[iDst] = '\'';
-			break;
-		case '"':
-			c[iDst] = '"';
-			break;
-		case '?':
-			c[iDst] = '?';
-			break;
-		case '\\':
-			c[iDst] = '\\';
-			break;
-		case 'x':
-			if(    lenStr - *iSrc < 3
-			   || !isxdigit(c[(*iSrc)+1])
-			   || !isxdigit(c[(*iSrc)+2])) {
-				/* error, incomplete escape, use as is */
-				c[iDst] = '\\';
-				--(*iSrc);
-				goto done;
-			}
-			c[iDst] = (hexDigitVal(c[(*iSrc)+1]) << 4) +
-				  hexDigitVal(c[(*iSrc)+2]);
-			*iSrc += 2;
-			break;
-		default:
-			/* error, incomplete escape, use as is.  Ideally we
-			   should reject it instead, to allow for future
-			   enhancements, but that would break ABI of
-			   es_unescapeStr. */
-			c[iDst] = '\\';
-			--(*iSrc);
-			break;
-		}
-	} else {
-		/* regular character */
+	const es_size_t avail = lenStr - *iSrc; /* bytes left, incl. this one */
+	unsigned char val;
+
+	if(c[*iSrc] != '\\') {
 		c[iDst] = c[*iSrc];
+	} else if(avail >= 2 && singleCharEscape(c[*iSrc + 1], &val)) {
+		c[iDst] = val;
+		*iSrc += 1;
+	} else if(avail >= 4 && c[*iSrc + 1] == 'x'
+		  && isxdigit(c[*iSrc + 2]) && isxdigit(c[*iSrc + 3])) {
+		c[iDst] = (unsigned char)((hexDigitVal(c[*iSrc + 2]) << 4)
+					  + hexDigitVal(c[*iSrc + 3]));
+		*iSrc += 3;
+	} else {
+		c[iDst] = '\\';
 	}
-done:	return;
 }
 
 void
