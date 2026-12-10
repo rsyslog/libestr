@@ -56,55 +56,46 @@
 
 /* ------------------------------ HELPERS ------------------------------ */
 
+/* Keep constructor alignment and header space within the same capacity limit. */
+static es_size_t
+es_maxBufSize(void)
+{
+	size_t allocLimit = (size_t)-1 - sizeof(es_str_t);
+	es_size_t limit = (es_size_t)-8;
+
+	if(allocLimit < limit)
+		limit = (es_size_t)(allocLimit & ~(size_t)7);
+	return limit;
+}
+
 /**
- * Extend string buffer.
- * This is called if the size is insufficient. Note that the string
- * pointer will be changed.
- * @param[in/out] ps pointer to (pointo to) string to be extened
- * @param[in] minNeeded minimum number of additional bytes needed
- * @returns 0 on success, something else otherwise
+ * Extend the buffer by at least minNeeded bytes, preserving it on failure.
  */
 int
 es_extendBuf(es_str_t **ps, es_size_t minNeeded)
 {
-	int r = 0;
 	es_str_t *s = *ps;
-	es_size_t newSize;
-	es_size_t newAlloc;
+	es_size_t limit = es_maxBufSize();
+	es_size_t required, newSize;
+	size_t newAlloc;
 
 	ASSERT_STR(s);
-	/* first compute the new size needed */
-	if(minNeeded > s->lenBuf) {
-		newSize = s->lenBuf + minNeeded;
-	} else {
-		if (s->lenBuf > ((es_size_t)-1) / 2) {
-			newSize = (es_size_t)-1;
-		} else {
-			newSize = 2 * s->lenBuf;
-		}
-	}
-	if(newSize < minNeeded || newSize < s->lenBuf) { /* overflow? */
-		r = ENOMEM;
-		goto done;
-	}
+	if(s->lenBuf > limit || minNeeded > limit - s->lenBuf)
+		return ENOMEM;
+	required = s->lenBuf + minNeeded;
 
-	newAlloc = newSize + sizeof(es_str_t);
-	if(newAlloc < newSize) { /* overflow? */
-		r = ENOMEM;
-		goto done;
-	}
+	/* Prefer geometric growth, but do not over-allocate near the limit. */
+	newSize = s->lenBuf <= limit / 2 ? 2 * s->lenBuf : required;
+	if(newSize < required)
+		newSize = required;
+	newAlloc = (size_t)newSize + sizeof(es_str_t);
 
-	if((s = realloc(s, newAlloc)) == NULL) {
-		r = ENOMEM;
-		goto done;
-	}
+	if((s = realloc(s, newAlloc)) == NULL)
+		return ENOMEM;
 	s->lenBuf = newSize;
 	*ps = s;
-
-done:
-	return r;
+	return 0;
 }
-
 
 /* ------------------------------ END HELPERS ------------------------------ */
 
@@ -115,7 +106,7 @@ es_newStr(es_size_t lenhint)
 	/* we round length to a multiple of 8 in the hope to reduce
 	 * memory fragmentation.
 	 */
-	if(lenhint > (es_size_t)-8) { /* overflow check for alignment */
+	if(lenhint > es_maxBufSize()) { /* alignment and header must fit */
 		s = NULL;
 		goto done;
 	}
