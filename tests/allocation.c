@@ -108,6 +108,15 @@ int main(void)
 	reset(0);
 	CHECK(es_newStr(9) == &object.header);
 	CHECK(requested == 16 + sizeof(es_str_t));
-	puts("Allocation boundary checks passed.");
+	/* The legacy result conversion is also tested without huge buffers. */
+	errno = 0;
+	CHECK(es_legacyOffset(1, (es_size_t)INT_MAX) == INT_MAX);
+	CHECK(errno == 0);
+	CHECK(es_legacyOffset(1, (es_size_t)INT_MAX + 1) == -1);
+	CHECK(errno == EOVERFLOW);
+	errno = 0;
+	CHECK(es_legacyOffset(0, (es_size_t)-1) == -1 && errno == 0);
+	CHECK(es_legacyOffset(1, (es_size_t)-1) == -1 && errno == EOVERFLOW);
+	puts("Allocation and legacy offset boundary checks passed.");
 	return 0;
 }
