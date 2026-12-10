@@ -14,6 +14,7 @@ libestr_la_SOURCES = \
 	string.c
 
 libestr_la_LIBADD = 
-libestr_la_LDFLAGS = -version-info 0:0:0
+# Two additive search interfaces; all previous interfaces remain supported.
+libestr_la_LDFLAGS = -version-info 1:0:1
 
 include_HEADERS = 
