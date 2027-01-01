@@ -1,5 +1,35 @@
 ----------------------------------------------------------------------
-Version 0.1.12 20??-??-??
+Version 0.2.0 2026-11-29
+- bugfix: es_strncasecmp() checked the length of the first string twice
+  and never the second one. A comparison limit larger than the second
+  string read past its end, and a first string that is a prefix of the
+  second compared as equal.
+  Behavior change: rsyslog's "startswith_i" no longer matches when the
+  property value is shorter than the search string (including empty).
+  https://github.com/rsyslog/libestr/pull/22
+- bugfix: es_unescapeStr() read one byte past the string when it ended
+  in a backslash; incomplete "\x" escapes at the end dropped bytes.
+  Both are now kept unchanged.
+  https://github.com/rsyslog/libestr/pull/22
+- bugfix: es_addBuf()/es_addStr() used a stale source address when a
+  string was appended to itself and the buffer had to grow. Appending
+  from the own buffer is now supported and documented.
+  https://github.com/rsyslog/libestr/pull/22
+- es_str2num(): a lone "-" is no longer reported as success
+- es_newStrFromSubStr(): clamp the length before allocating
+- es_str2cstr(), es_extendBuf(): integer type and error code fixes
+- hardening: fix integer overflows in es_newStr(), es_extendBuf(),
+  es_addBuf() and es_str2cstr(), an underflow in es_newStrFromSubStr()
+  for empty strings, out-of-bounds reads in the hex escape handling and
+  in es_str2num_hex(), and signed overflow in es_str2num()
+  https://github.com/rsyslog/libestr/pull/20
+- build: remove unused runtime libraries (librt, libbsd) and the AIX
+  dlopen enablement
+  Thanks to Jan Engelhardt for the patch.
+  closes https://github.com/rsyslog/libestr/issues/2
+- testbench: add regression tests, run by "make check"
+- CI: style check now fails on errors; autogen.sh handles paths with
+  spaces
 ----------------------------------------------------------------------
 Version 0.1.11 2018-10-30
 - portability: remove issues associated with AC_FUNC_MALLOC
