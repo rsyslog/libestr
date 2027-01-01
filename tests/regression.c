@@ -128,6 +128,18 @@ static void numbers(void)
 			es_deleteStr(s);
 		}
 	}
+	{
+		static const struct { long long v; const char *txt; } fmt[] = {
+			{0,"0"}, {7,"7"}, {-7,"-7"}, {10,"10"}, {-1000,"-1000"},
+			{LLONG_MAX,"9223372036854775807"},
+			{LLONG_MIN,"-9223372036854775808"}
+		};
+		for(i = 0; i < sizeof(fmt)/sizeof(fmt[0]); ++i) {
+			es_str_t *s = es_newStrFromNumber(fmt[i].v); CHECK(s != NULL);
+			equal(s, fmt[i].txt, (es_size_t)strlen(fmt[i].txt));
+			es_deleteStr(s);
+		}
+	}
 }
 
 static void conversions(void)
