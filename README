@@ -1,1 +1,33 @@
-nothing yet
+libestr: essential string handling
+=================================
+
+Search APIs
+-----------
+
+es_strFind() and es_strCaseFind() return 1 for a match and 0 otherwise.
+On a match, the optional es_size_t output parameter receives the complete
+zero-based offset. On no match it is unchanged. Empty needles match at zero;
+binary strings, including embedded NULs, are supported.
+
+The legacy es_strContains()/es_strCaseContains() APIs retain their int ABI.
+A match above INT_MAX returns -1 and sets errno to EOVERFLOW. Other results
+leave errno unchanged. Clear errno before calling if an overflow must be
+distinguished from no match, or use the new APIs.
+
+Building and testing
+--------------------
+
+    autoreconf --force --install
+    ./configure
+    make
+    make check
+
+The normal suite exercises allocation arithmetic without large allocations.
+The optional integration test checks real offsets at INT_MAX and INT_MAX+1,
+both search variants and legacy wrappers, and actual growth past 2 GiB:
+
+    LIBESTR_TEST_LARGE=1 make check TESTS=large-search
+
+This requires a 64-bit host and over 2 GiB of virtual address space; physical
+memory use depends on the allocator/OS. Unsupported or allocation-constrained
+hosts report the test as skipped (exit 77). The test is skipped by default.

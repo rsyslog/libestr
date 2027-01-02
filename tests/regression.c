@@ -157,9 +157,53 @@ static void conversions(void)
 	CHECK(es_newStr(UINT_MAX) == NULL);
 }
 
+
+static void searches(void)
+{
+	static const struct {
+		const char *haystack, *needle;
+		es_size_t haylen, needlelen, offset;
+		int exact, folded;
+	} cases[] = {
+		{"", "", 0, 0, 0, 1, 1},
+		{"", "a", 0, 1, 0, 0, 0},
+		{"abc", "", 3, 0, 0, 1, 1},
+		{"abc", "abc", 3, 3, 0, 1, 1},
+		{"abc", "AbC", 3, 3, 0, 0, 1},
+		{"abc", "c", 3, 1, 2, 1, 1},
+		{"abc", "C", 3, 1, 2, 0, 1},
+		{"abc", "abcd", 3, 4, 0, 0, 0},
+		{"abc", "x", 3, 1, 0, 0, 0},
+		{"ababab", "bab", 6, 3, 1, 1, 1},
+		{"a\0b\0", "\0b", 4, 2, 1, 1, 1},
+		{"\xff\0\x80", "\x80", 3, 1, 2, 1, 1}
+	};
+	size_t i;
+	for(i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+		es_str_t *s = str(cases[i].haystack, cases[i].haylen);
+		es_str_t *t = str(cases[i].needle, cases[i].needlelen);
+		es_size_t offset = (es_size_t)-1;
+		errno = EDOM;
+		CHECK(es_strFind(s, t, &offset) == cases[i].exact);
+		CHECK(offset == (cases[i].exact ? cases[i].offset : (es_size_t)-1));
+		CHECK(errno == EDOM);
+		CHECK(es_strFind(s, t, NULL) == cases[i].exact);
+		CHECK(es_strContains(s, t) == (cases[i].exact ? (int)cases[i].offset : -1));
+		CHECK(errno == EDOM);
+		offset = (es_size_t)-1;
+		CHECK(es_strCaseFind(s, t, &offset) == cases[i].folded);
+		CHECK(offset == (cases[i].folded ? cases[i].offset : (es_size_t)-1));
+		CHECK(es_strCaseFind(s, t, NULL) == cases[i].folded);
+		CHECK(es_strCaseContains(s, t) == (cases[i].folded ? (int)cases[i].offset : -1));
+		CHECK(errno == EDOM);
+		es_deleteStr(s);
+		es_deleteStr(t);
+	}
+}
+
 int main(void)
 {
-	escapes(); comparisons(); appends(); numbers(); conversions();
+	escapes(); comparisons(); appends(); numbers(); conversions(); searches();
 	puts("All regression checks passed.");
 	return 0;
 }

@@ -261,22 +261,41 @@ int es_strncasecmp(es_str_t *s1, es_str_t *s2, es_size_t len);
 
 
 /**
- * Check if the second string is contained within the first string.
+ * Find the first occurrence of s2 in s1, including binary data and NULs.
+ * An empty s2 matches at offset zero, including in an empty s1.
  *
- * @param[in] s1 frist string
- * @param[in] s2 second string
- * @returns -1 if s2 is not contained in s1, otherwise the offset
- *             of the first location where it is contained. This is
- *             zero-based, so 0 as return indicates everthing OK and s2
- *             is contained right at the start of s1.
-*/
-int es_strContains(es_str_t *s1, es_str_t *s2);
-
+ * @param[in] s1 string to search
+ * @param[in] s2 string to find
+ * @param[out] offset receives the full zero-based match offset on success;
+ *             unchanged when no match is found. May be NULL if only the
+ *             found status is needed.
+ * @returns 1 if found, 0 otherwise. Does not change errno.
+ */
+int es_strFind(es_str_t *s1, es_str_t *s2, es_size_t *offset);
 
 /**
- * This is the case-insensitive version of es_strContains. See there
- * for further information.
-*/
+ * Case-insensitive version of es_strFind, using the current C locale.
+ * The return value and offset contract are identical.
+ */
+int es_strCaseFind(es_str_t *s1, es_str_t *s2, es_size_t *offset);
+
+/**
+ * Check if the second string is contained within the first string.
+ * @param[in] s1 string to search
+ * @param[in] s2 string to find
+ * @returns the first zero-based match offset if it fits in int, or -1 if
+ *          not found. A match above INT_MAX also returns -1 and sets errno
+ *          to EOVERFLOW. Other results leave errno unchanged; callers
+ *          distinguishing errors from no match must clear errno first.
+ *
+ * Use es_strFind to obtain offsets beyond INT_MAX without ambiguity.
+ */
+int es_strContains(es_str_t *s1, es_str_t *s2);
+
+/**
+ * Case-insensitive version of es_strContains, including its EOVERFLOW
+ * behavior. Use es_strCaseFind for the full offset range.
+ */
 int es_strCaseContains(es_str_t *s1, es_str_t *s2);
 
 
